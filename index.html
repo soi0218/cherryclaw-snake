@@ -71,6 +71,8 @@
             font-weight: 600;
             cursor: pointer;
             transition: all .15s;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
         }
         button:hover {
             background: #3a3a7a;
@@ -82,6 +84,7 @@
             color: #fff;
         }
         button.primary:hover { background: #3a9d6a; }
+        button:active { transform: scale(0.95); }
 
         .tip {
             text-align: center;
@@ -90,13 +93,85 @@
             font-size: 13px;
         }
 
+        /* ----- D-Pad ----- */
+        .dpad {
+            display: none;
+            width: 180px;
+            height: 180px;
+            margin: 16px auto 0;
+            position: relative;
+            touch-action: none;
+        }
+        .dpad-btn {
+            position: absolute;
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            background: rgba(42,42,90,0.85);
+            border: 1px solid rgba(58,58,122,0.6);
+            color: #ccccee;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.1s;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            touch-action: none;
+        }
+        .dpad-btn:active,
+        .dpad-btn.pressed {
+            background: #4a4a9a;
+            transform: scale(0.92);
+        }
+        #dpad-up    { top: 0;    left: 50%; transform: translateX(-50%); }
+        #dpad-down  { bottom: 0; left: 50%; transform: translateX(-50%); }
+        #dpad-left  { left: 0;   top: 50%; transform: translateY(-50%); }
+        #dpad-right { right: 0;  top: 50%; transform: translateY(-50%); }
+        #dpad-center {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 48px; height: 48px;
+            border-radius: 12px;
+            background: rgba(42,42,90,0.5);
+            border: 1px solid rgba(58,58,122,0.3);
+            color: #6868aa;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            touch-action: none;
+        }
+        #dpad-center:active { background: rgba(58,58,122,0.5); }
+
+        /* show D-Pad on touch devices */
+        @media (hover: none) and (pointer: coarse) {
+            .dpad { display: block; }
+        }
+        /* also show on narrow screens */
+        @media (max-width: 600px) {
+            .dpad { display: block; }
+            .tip { font-size: 12px; }
+        }
+
         @media (max-width: 500px) {
             .container { padding: 16px; }
             canvas { width: 300px; height: 300px; }
             h1 { font-size: 22px; }
+            .dpad { width: 160px; height: 160px; }
+            .dpad-btn { width: 50px; height: 50px; font-size: 20px; }
+            #dpad-center { width: 42px; height: 42px; font-size: 16px; }
         }
         @media (max-width: 360px) {
             canvas { width: 260px; height: 260px; }
+            .dpad { width: 140px; height: 140px; }
+            .dpad-btn { width: 44px; height: 44px; font-size: 18px; }
+            #dpad-center { width: 36px; height: 36px; font-size: 14px; }
         }
     </style>
 </head>
@@ -114,7 +189,17 @@
     <div class="controls">
         <button id="restartBtn" class="primary">🔄 重新开始</button>
     </div>
-    <div class="tip">⬆⬇⬅➡ 方向键控制 · 空格键 暂停/继续</div>
+
+    <!-- 虚拟方向键 (D-Pad) -->
+    <div class="dpad" id="dpad">
+        <div class="dpad-btn" id="dpad-up">▲</div>
+        <div class="dpad-btn" id="dpad-left">◀</div>
+        <div class="dpad-btn" id="dpad-center">⏸</div>
+        <div class="dpad-btn" id="dpad-right">▶</div>
+        <div class="dpad-btn" id="dpad-down">▼</div>
+    </div>
+
+    <div class="tip">⬆⬇⬅➡ 方向键/WASD控制 · 空格/点击 暂停</div>
 </div>
 
 <script>
@@ -368,7 +453,23 @@
         startLoop();
     }
 
-    // ----- input -----
+    // ----- direction helper -----
+    const opposite = { 'UP':'DOWN', 'DOWN':'UP', 'LEFT':'RIGHT', 'RIGHT':'LEFT' };
+
+    function setDirection(newDir) {
+        if (newDir !== opposite[direction]) {
+            nextDirection = newDir;
+        }
+    }
+
+    function togglePause() {
+        if (!gameOver && !win) {
+            paused = !paused;
+            draw();
+        }
+    }
+
+    // ----- keyboard (arrows + WASD) -----
     document.addEventListener('keydown', (e) => {
         const key = e.key;
         const dirMap = {
@@ -376,34 +477,105 @@
             'ArrowDown':  'DOWN',
             'ArrowLeft':  'LEFT',
             'ArrowRight': 'RIGHT',
+            'w': 'UP', 'W': 'UP',
+            's': 'DOWN', 'S': 'DOWN',
+            'a': 'LEFT', 'A': 'LEFT',
+            'd': 'RIGHT', 'D': 'RIGHT',
         };
-        const opposite = { 'UP':'DOWN', 'DOWN':'UP', 'LEFT':'RIGHT', 'RIGHT':'LEFT' };
 
         if (dirMap[key]) {
             e.preventDefault();
-            const newDir = dirMap[key];
-            if (newDir !== opposite[direction]) {
-                nextDirection = newDir;
-            }
+            setDirection(dirMap[key]);
         }
 
         if (key === ' ') {
             e.preventDefault();
-            if (!gameOver && !win) {
-                paused = !paused;
-                draw();
-            }
+            togglePause();
+        }
+    });
+
+    // ----- D-Pad virtual buttons -----
+    function setupDpad() {
+        const dirs = [
+            ['dpad-up', 'UP'],
+            ['dpad-down', 'DOWN'],
+            ['dpad-left', 'LEFT'],
+            ['dpad-right', 'RIGHT'],
+        ];
+        for (const [id, dir] of dirs) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            // touch
+            el.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                el.classList.add('pressed');
+                setDirection(dir);
+            });
+            el.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                el.classList.remove('pressed');
+            });
+            el.addEventListener('touchcancel', (e) => {
+                el.classList.remove('pressed');
+            });
+            // mouse fallback
+            el.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                setDirection(dir);
+            });
+        }
+        // center button – pause toggle
+        const center = document.getElementById('dpad-center');
+        if (center) {
+            center.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                togglePause();
+            });
+            center.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                togglePause();
+            });
+        }
+    }
+    setupDpad();
+
+    // ----- swipe gesture on canvas -----
+    let touchStartX = 0, touchStartY = 0;
+    canvas.addEventListener('touchstart', (e) => {
+        const t = e.touches[0];
+        touchStartX = t.clientX;
+        touchStartY = t.clientY;
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', (e) => {
+        if (gameOver || win) { resetGame(); return; }
+        const t = e.changedTouches[0];
+        const dx = t.clientX - touchStartX;
+        const dy = t.clientY - touchStartY;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+        const threshold = 20;
+
+        if (Math.max(absDx, absDy) < threshold) {
+            // tap (not a swipe) → toggle pause
+            togglePause();
+            return;
+        }
+
+        if (absDx > absDy) {
+            setDirection(dx > 0 ? 'RIGHT' : 'LEFT');
+        } else {
+            setDirection(dy > 0 ? 'DOWN' : 'UP');
         }
     });
 
     // ----- restart -----
     restartBtn.addEventListener('click', resetGame);
 
-    // also touch – tap to toggle pause
+    // canvas click fallback (non-touch)
     canvas.addEventListener('click', () => {
         if (gameOver || win) { resetGame(); return; }
-        paused = !paused;
-        draw();
+        togglePause();
     });
 
     // roundRect polyfill for older browsers
